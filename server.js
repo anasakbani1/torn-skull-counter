@@ -12,7 +12,7 @@ const COUNT_FILE = path.join(__dirname, 'count.json');
 
 // Initialize counter file if missing
 if (!fs.existsSync(COUNT_FILE)) {
-  fs.writeFileSync(COUNT_FILE, JSON.stringify({ count: 1000 }));
+  fs.writeFileSync(COUNT_FILE, JSON.stringify({ count: 0 }));
 }
 
 // Atomic synchronous read + increment
