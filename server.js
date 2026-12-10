@@ -8,19 +8,31 @@ const PORT = process.env.PORT || 3000;
 
 const IMAGE_URL = 'https://i.ibb.co/q3dgdq5D/Gothic-Triple-Skull-Overlay-Emblem.png';
 const CACHED_IMAGE = path.join('/tmp', 'skull-base.png');
-const COUNT_FILE = path.join(__dirname, 'count.json');
 
-// Initialize counter file if missing
-if (!fs.existsSync(COUNT_FILE)) {
-  fs.writeFileSync(COUNT_FILE, JSON.stringify({ count: 0 }));
-}
+const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL;
+const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 
-// Atomic synchronous read + increment
-function incrementCount() {
-  const data = JSON.parse(fs.readFileSync(COUNT_FILE, 'utf8'));
-  data.count += 1;
-  fs.writeFileSync(COUNT_FILE, JSON.stringify(data));
-  return data.count;
+// Atomically increment count in Upstash Redis (survives all Render restarts)
+async function incrementCount() {
+  if (UPSTASH_URL && UPSTASH_TOKEN) {
+    const res = await fetch(`${UPSTASH_URL}/incr/skull_visits`, {
+      headers: { Authorization: `Bearer ${UPSTASH_TOKEN}` }
+    });
+    if (!res.ok) {
+      throw new Error(`Upstash Redis error: ${res.status} ${res.statusText}`);
+    }
+    const data = await res.json();
+    return data.result; // Returns the new incremented integer
+  }
+
+  // Local fallback if Upstash env vars are not set yet
+  const fallbackFile = path.join('/tmp', 'count.json');
+  const current = fs.existsSync(fallbackFile)
+    ? JSON.parse(fs.readFileSync(fallbackFile, 'utf8')).count
+    : 0;
+  const next = current + 1;
+  fs.writeFileSync(fallbackFile, JSON.stringify({ count: next }));
+  return next;
 }
 
 // Download and cache the base skull PNG once into /tmp
@@ -43,6 +55,7 @@ async function getBaseImage() {
 }
 
 app.get('/', (req, res) => res.redirect('/skull-sig.png'));
+
 // Health-check route for UptimeRobot (keeps Render awake without incrementing count)
 app.get('/ping', (req, res) => {
   res.status(200).send('OK');
@@ -50,26 +63,27 @@ app.get('/ping', (req, res) => {
 
 app.get('/skull-sig.png', async (req, res) => {
   try {
-    const baseImagePath = await getBaseImage();
-    const newCount = incrementCount();
+    const [baseImagePath, newCount] = await Promise.all([
+      getBaseImage(),
+      incrementCount()
+    ]);
 
-    // Pad to 6 digits (e.g., "001004") and split into 6 individual characters
+    // Pad to 6 digits (e.g., "000001") and split into 6 individual characters
     const digits = String(newCount).padStart(6, '0').slice(-6).split('');
 
     const metadata = await sharp(baseImagePath).metadata();
     const { width, height } = metadata;
 
-    // Exact X/Y coordinates for all 6 eye sockets (Left Skull -> Center Skull -> Right Skull)
+    // Exact X/Y coordinates for all 6 eye sockets
     const sockets = [
-      { x: Math.round(width * 0.273), y: Math.round(height * 0.488) }, // Digit 1: Left skull, left eye
-      { x: Math.round(width * 0.355), y: Math.round(height * 0.488) }, // Digit 2: Left skull, right eye
-      { x: Math.round(width * 0.448), y: Math.round(height * 0.485) }, // Digit 3: Center skull, left eye
-      { x: Math.round(width * 0.552), y: Math.round(height * 0.485) }, // Digit 4: Center skull, right eye
-      { x: Math.round(width * 0.645), y: Math.round(height * 0.488) }, // Digit 5: Right skull, left eye
-      { x: Math.round(width * 0.727), y: Math.round(height * 0.488) }  // Digit 6: Right skull, right eye
+      { x: Math.round(width * 0.273), y: Math.round(height * 0.488) },
+      { x: Math.round(width * 0.355), y: Math.round(height * 0.488) },
+      { x: Math.round(width * 0.448), y: Math.round(height * 0.485) },
+      { x: Math.round(width * 0.552), y: Math.round(height * 0.485) },
+      { x: Math.round(width * 0.645), y: Math.round(height * 0.488) },
+      { x: Math.round(width * 0.727), y: Math.round(height * 0.488) }
     ];
 
-    // Larger font size since each socket holds a single digit
     const fontSize = Math.round(width * 0.025);
 
     const textElements = sockets.map((pos, idx) => `
