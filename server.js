@@ -49,36 +49,37 @@ app.get('/skull-sig.png', async (req, res) => {
     const baseImagePath = await getBaseImage();
     const newCount = incrementCount();
 
-    // Pad to 6 digits (e.g., 001001) and split 3 digits per center eye socket
-    const padded = String(newCount).padStart(6, '0').slice(-6);
-    const leftDigits = padded.slice(0, 3);
-    const rightDigits = padded.slice(3, 6);
+    // Pad to 6 digits (e.g., "001004") and split into 6 individual characters
+    const digits = String(newCount).padStart(6, '0').slice(-6).split('');
 
     const metadata = await sharp(baseImagePath).metadata();
     const { width, height } = metadata;
 
-    // Eye socket coordinates (Center skull left & right eye sockets)
-    const leftEyeX = Math.round(width * 0.448);
-    const rightEyeX = Math.round(width * 0.552);
-    const eyeY = Math.round(height * 0.485);
-    const fontSize = Math.round(width * 0.017);
+    // Exact X/Y coordinates for all 6 eye sockets (Left Skull -> Center Skull -> Right Skull)
+    const sockets = [
+      { x: Math.round(width * 0.273), y: Math.round(height * 0.488) }, // Digit 1: Left skull, left eye
+      { x: Math.round(width * 0.355), y: Math.round(height * 0.488) }, // Digit 2: Left skull, right eye
+      { x: Math.round(width * 0.448), y: Math.round(height * 0.485) }, // Digit 3: Center skull, left eye
+      { x: Math.round(width * 0.552), y: Math.round(height * 0.485) }, // Digit 4: Center skull, right eye
+      { x: Math.round(width * 0.645), y: Math.round(height * 0.488) }, // Digit 5: Right skull, left eye
+      { x: Math.round(width * 0.727), y: Math.round(height * 0.488) }  // Digit 6: Right skull, right eye
+    ];
 
-    // Pure SVG double-layer crimson glow (works without system fonts)
+    // Larger font size since each socket holds a single digit
+    const fontSize = Math.round(width * 0.025);
+
+    const textElements = sockets.map((pos, idx) => `
+      <text x="${pos.x}" y="${pos.y}" text-anchor="middle" dominant-baseline="central"
+            font-family="serif" font-weight="bold" font-size="${fontSize}px"
+            fill="#990000" stroke="#ff0000" stroke-width="4" opacity="0.75">${digits[idx]}</text>
+      <text x="${pos.x}" y="${pos.y}" text-anchor="middle" dominant-baseline="central"
+            font-family="serif" font-weight="bold" font-size="${fontSize}px"
+            fill="#ff4d4d">${digits[idx]}</text>
+    `).join('');
+
     const svgOverlay = `
       <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-        <text x="${leftEyeX}" y="${eyeY}" text-anchor="middle" dominant-baseline="central"
-              font-family="serif" font-weight="bold" font-size="${fontSize}px"
-              fill="#990000" stroke="#ff0000" stroke-width="3" opacity="0.75">${leftDigits}</text>
-        <text x="${leftEyeX}" y="${eyeY}" text-anchor="middle" dominant-baseline="central"
-              font-family="serif" font-weight="bold" font-size="${fontSize}px"
-              fill="#ff4d4d">${leftDigits}</text>
-
-        <text x="${rightEyeX}" y="${eyeY}" text-anchor="middle" dominant-baseline="central"
-              font-family="serif" font-weight="bold" font-size="${fontSize}px"
-              fill="#990000" stroke="#ff0000" stroke-width="3" opacity="0.75">${rightDigits}</text>
-        <text x="${rightEyeX}" y="${eyeY}" text-anchor="middle" dominant-baseline="central"
-              font-family="serif" font-weight="bold" font-size="${fontSize}px"
-              fill="#ff4d4d">${rightDigits}</text>
+        ${textElements}
       </svg>
     `;
 
