@@ -43,6 +43,10 @@ async function getBaseImage() {
 }
 
 app.get('/', (req, res) => res.redirect('/skull-sig.png'));
+// Health-check route for UptimeRobot (keeps Render awake without incrementing count)
+app.get('/ping', (req, res) => {
+  res.status(200).send('OK');
+});
 
 app.get('/skull-sig.png', async (req, res) => {
   try {
